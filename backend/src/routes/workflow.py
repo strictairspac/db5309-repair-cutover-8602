@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
 from src.config.settings import cache, engine
 from src.controllers.workflow import download
 from src.models.tables import audit, cases, evidence, runs
-from src.schemas.workflow import CaseForm, LoginForm, ReviewForm
+from src.schemas.workflow import CaseForm, LoginForm, PayloadForm, ReviewForm
 from src.services import domain, workflow
 from src.services.security import current_user, login, operator, reviewer
 
@@ -37,6 +37,15 @@ def list_cases(_=Depends(current_user)):
 @router.post('/cases', status_code=201)
 def create_case(form: CaseForm, actor=Depends(operator)):
     return workflow.make_case(form.title, form.payload, actor)
+
+
+@router.post('/acceptance')
+def run_acceptance(form: PayloadForm, _=Depends(current_user)):
+    """验收接口：按同一可重复读快照重放输入并签发门禁结论。"""
+    try:
+        return domain.acceptance(form.payload, engine)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @router.get('/runs')
